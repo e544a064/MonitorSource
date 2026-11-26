@@ -15,7 +15,7 @@ fn main() {
     }
 
     for (index, monitor) in monitors.iter().enumerate() {
-        println!("Monitor {}: {}", index + 1, monitor.label);
+        println!("Monitor {}: {}", index + 1, monitor.name);
         for source in &monitor.sources {
             let marker = if source.value == monitor.current {
                 " (current)"

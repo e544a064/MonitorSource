@@ -9,7 +9,7 @@ pub const INPUT_SOURCE_CODE: u8 = 0x60;
 /// A DDC/CI-capable monitor and the inputs it exposes.
 pub struct MonitorEntry {
 	pub display: Display,
-	pub label: String,
+	pub name: String,
 	pub current: u16,
 	pub sources: Vec<InputSource>,
 }
@@ -33,25 +33,17 @@ pub fn enumerate() -> Vec<MonitorEntry> {
 		};
 
 		let capabilities = display.handle.capabilities().ok();
-		let model = (
-			capabilities
-			. as_ref()
-			. and_then(|capabilities| capabilities.model.clone())
-			. or_else(|| display.info.model_name.clone())
-			. or_else(|| display.info.manufacturer_id.clone())
-			. unwrap_or_else(|| display.info.id.clone())
-		);
-
-		let label = if current == 0 {
-			model
-		} else {
-			format!("{model} - {}", input_source_name(current))
-		};
+		let name = capabilities
+			.as_ref()
+			.and_then(|capabilities| capabilities.model.clone())
+			.or_else(|| display.info.model_name.clone())
+			.or_else(|| display.info.manufacturer_id.clone())
+			.unwrap_or_else(|| display.info.id.clone());
 
 		let sources = build_sources(capabilities.as_ref(), current);
 		monitors.push(MonitorEntry {
 			display,
-			label,
+			name,
 			current,
 			sources,
 		});
@@ -99,12 +91,10 @@ fn build_sources(capabilities: Option<&Capabilities>, current: u16) -> Vec<Input
 				continue;
 			}
 			let value = u16::from(value);
-			let label = (
-				name
-				. clone()
-				. filter(|name| !name.trim().is_empty())
-				. unwrap_or_else(|| input_source_name(value))
-			);
+			let label = name
+				.clone()
+				.filter(|name| !name.trim().is_empty())
+				.unwrap_or_else(|| input_source_name(value));
 			sources.push(InputSource { value, label });
 		}
 	}

@@ -16,8 +16,8 @@ project I had, this is just a fix to a problem that happened to me.
 - Starting the app does nothing except put a monitor icon in the notification
   area. There is no main window and no console window.
 - Clicking the icon (left or right) enumerates the attached displays and shows
-  a menu. Every DDC/CI-capable monitor becomes a submenu, and the submenu lists
-  that monitor's input sources. The current input is check-marked.
+  a menu. Each DDC/CI-capable monitor is a bold group title, followed by its
+  input sources as menu items. The current input is check-marked.
 - Selecting an input sends the DDC/CI `Input Select` command to that monitor.
 - **Rescan** rebuilds the menu, and **Exit** removes the tray icon and quits.
 
@@ -63,7 +63,7 @@ cargo run --example list_monitors
 Example output:
 
 ```text
-Monitor 1: MAG342CQRV - HDMI 1
+Monitor 1: MAG342CQRV
   DisplayPort 1    0x0F
   HDMI 1           0x11 (current)
   HDMI 2           0x12
@@ -89,6 +89,6 @@ Monitor 1: MAG342CQRV - HDMI 1
   immediately afterwards. The switch still happens; a reported error can be a
   false alarm in that case.
 - Two monitors with the same model are distinguished only by the numbers
-  prefixed to their menu labels.
+  prefixed to their group titles.
 - The app does not prevent multiple instances. If it is launched twice, two
   tray icons appear.
