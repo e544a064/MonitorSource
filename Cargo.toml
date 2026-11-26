@@ -1,0 +1,29 @@
+[package]
+name = "monitor-source"
+version = "0.1.0"
+edition = "2021"
+description = "Tray app that switches monitor input sources over DDC/CI"
+license = "GPL-3.0-only"
+
+[dependencies]
+anyhow = "1"
+ddc-hi = { version = "0.4.1", default-features = false, features = ["ddc-winapi"] }
+mccs = "0.1"
+windows-sys = { version = "0.61", features = [
+	"Win32_Foundation",
+	"Win32_Graphics_Gdi",
+	"Win32_System_LibraryLoader",
+	"Win32_UI_Shell",
+	"Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+mccs-caps = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+
+[lints.rust]
+unused_parens = "allow"
