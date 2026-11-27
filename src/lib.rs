@@ -1,6 +1,8 @@
 //! Monitor Source: a small tray app for switching DDC/CI monitor inputs.
 
+pub mod auto_switch;
 pub mod ddc;
+pub mod setup;
 
 #[cfg(windows)]
 pub mod tray;

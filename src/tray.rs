@@ -31,7 +31,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 	WM_RBUTTONUP, WNDCLASSW, WS_OVERLAPPED,
 };
 
-use crate::{ddc, icon, wide};
+use crate::{auto_switch, ddc, icon, wide};
 
 const WINDOW_CLASS: &str = "MonitorSourceTrayWindow";
 const WINDOW_TITLE: &str = "Monitor Source";
@@ -41,6 +41,7 @@ const TRAY_CALLBACK_MESSAGE: u32 = WM_APP + 1;
 
 const CMD_EXIT: usize = 1;
 const CMD_RESCAN: usize = 2;
+const CMD_SETUP: usize = 3;
 const CMD_SOURCE_BASE: usize = 100;
 
 struct AppState {
@@ -232,6 +233,7 @@ unsafe fn show_menu(hwnd: HWND) {
 		if monitors.is_empty() {
 			append_menu(menu, MF_STRING | MF_GRAYED, 0, "No DDC/CI monitors found");
 			append_menu(menu, MF_SEPARATOR, 0, "");
+			append_menu(menu, MF_STRING, CMD_SETUP, "Setup Auto Switch...");
 			append_menu(menu, MF_STRING, CMD_RESCAN, "Rescan");
 		} else {
 			let multiple = monitors.len() > 1;
@@ -267,6 +269,7 @@ unsafe fn show_menu(hwnd: HWND) {
 				}
 			}
 			append_menu(menu, MF_SEPARATOR, 0, "");
+			append_menu(menu, MF_STRING, CMD_SETUP, "Setup Auto Switch...");
 			append_menu(menu, MF_STRING, CMD_RESCAN, "Rescan");
 		}
 
@@ -299,6 +302,15 @@ unsafe fn show_menu(hwnd: HWND) {
 				return;
 			}
 			CMD_RESCAN => continue,
+			CMD_SETUP => {
+				if let Err(error) = auto_switch::spawn_setup() {
+					wide::message_box_error(
+						WINDOW_TITLE,
+						&format!("Could not open the auto switch setup window.\n\n{error:#}"),
+					);
+				}
+				return;
+			}
 			_ if command >= CMD_SOURCE_BASE => {
 				let action_index = command - CMD_SOURCE_BASE;
 				if let Some(action) = actions.get(action_index) {

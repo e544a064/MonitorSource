@@ -19,6 +19,8 @@ project I had, this is just a fix to a problem that happened to me.
   a menu. Each DDC/CI-capable monitor is a group title, followed by its input
   sources as menu items. The current input is check-marked.
 - Selecting an input sends the DDC/CI `Input Select` command to that monitor.
+- **Setup Auto Switch...** opens a small window for configuring USB-triggered
+  input switching.
 - **Rescan** rebuilds the menu, and **Exit** removes the tray icon and quits.
 
 The monitor and input list is rebuilt on every click, so monitors that were
@@ -110,6 +112,47 @@ APPIMAGETOOL=/path/to/appimagetool.AppImage \
 
 The release workflow builds the AppImage automatically on Linux.
 
+## Auto switching
+
+Choose **Setup Auto Switch...** from the tray menu to open the setup window.
+Select one connected USB device, check the monitors that should follow it, and
+click **OK**. The app writes `auto-switch.json` next to the executable (or next
+to the `.AppImage` when running as an AppImage) and starts watching USB
+connections. You can also open the window directly with `monitor-source --setup`.
+
+When the registered USB device goes from disconnected to connected, every
+checked monitor is switched to the input that was current when the setup was
+saved. If the device is already connected when the app starts, unplug and
+replug it to trigger the switch.
+
+The saved file looks like this:
+
+```json
+{
+  "usb_device": {
+    "vendor_id": 4660,
+    "product_id": 22136,
+    "serial_number": "ABC123",
+    "manufacturer": null,
+    "product": "Example USB device"
+  },
+  "monitors": [
+    {
+      "id": "winapi:Generic PnP Monitor:MAG342CQRV",
+      "name": "MAG342CQRV",
+      "input_source": 17,
+      "input_name": "HDMI 1",
+      "index": 0
+    }
+  ]
+}
+```
+
+USB devices are matched by vendor ID, product ID, and serial number when the
+device reports one. If it has no serial number, any device with the same
+vendor/product pair will trigger the switch. Errors and switch results are
+appended to `auto-switch.log` next to the configuration file.
+
 ## Diagnostics
 
 To list monitors and their reported input sources from a terminal, without
@@ -139,6 +182,9 @@ Monitor 1: MAG342CQRV
   handles Windows monitors; [`ddc-i2c`](https://crates.io/crates/ddc-i2c)
   talks to Linux `/dev/i2c-*` devices directly.
 - The tray icon is drawn in code, so there are no asset files.
+- [`nusb`](https://crates.io/crates/nusb) provides pure-Rust USB enumeration
+  and hotplug notifications for the auto-switch feature.
+- [`eframe`/`egui`](https://crates.io/crates/eframe) provides the setup window.
 - Input sources come from the monitor's MCCS capability string. Vendor-specific
   values are shown as `Input 0xNN`; the monitor's own value names are used when
   it provides them.
@@ -155,6 +201,14 @@ Monitor 1: MAG342CQRV
   or a udev rule grants your user access. Also, a StatusNotifierItem host is
   needed: KDE Plasma and Xfce work directly; GNOME needs an AppIndicator
   extension.
+- Auto switching triggers only on a disconnected-to-connected transition. A
+  device that is already connected when the app starts does not trigger until
+  it is unplugged and reconnected.
+- The auto-switch JSON must be writable next to the executable/AppImage. This
+  may fail in system-wide read-only install locations.
+- USB devices without a serial number can only be distinguished by
+  vendor/product ID, so plugging in another identical device also triggers the
+  switch.
 - Two monitors with the same model are distinguished only by the numbers
   prefixed to their group titles.
 - The app does not prevent multiple instances. If it is launched twice, two

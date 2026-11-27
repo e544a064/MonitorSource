@@ -16,6 +16,7 @@ pub const INPUT_SOURCE_CODE: u8 = 0x60;
 /// A DDC/CI-capable monitor and the inputs it exposes.
 pub struct MonitorEntry {
 	handle: Handle,
+	pub id: String,
 	pub name: String,
 	pub current: u16,
 	pub sources: Vec<InputSource>,
@@ -56,8 +57,10 @@ pub fn enumerate() -> Vec<MonitorEntry> {
 			.unwrap_or_else(|| display.info.id.clone());
 
 		let sources = build_sources(capabilities.as_ref(), current);
+		let id = format!("winapi:{}:{name}", display.info.id);
 		monitors.push(MonitorEntry {
 			handle: Handle::WinApi(display),
+			id,
 			name,
 			current,
 			sources,
@@ -100,8 +103,10 @@ pub fn enumerate() -> Vec<MonitorEntry> {
 			});
 
 		let sources = build_sources(capabilities.as_ref(), current);
+		let id = format!("i2c:{}", path.display());
 		monitors.push(MonitorEntry {
 			handle: Handle::I2c(path),
+			id,
 			name,
 			current,
 			sources,

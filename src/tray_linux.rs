@@ -8,7 +8,7 @@ use ksni::blocking::TrayMethods;
 use ksni::menu::{CheckmarkItem, Disposition, MenuItem, StandardItem};
 use ksni::{Icon, Tray};
 
-use crate::ddc;
+use crate::{auto_switch, ddc};
 
 struct MonitorTray {
 	monitors: Vec<ddc::MonitorEntry>,
@@ -127,6 +127,18 @@ impl Tray for MonitorTray {
 		items.push(MenuItem::Separator);
 		items.push(
 			StandardItem {
+				label: "Setup Auto Switch...".into(),
+				activate: Box::new(|_| {
+					if let Err(error) = auto_switch::spawn_setup() {
+						eprintln!("monitor-source: could not open setup window: {error:#}");
+					}
+				}),
+				..Default::default()
+			}
+			.into(),
+		);
+		items.push(
+			StandardItem {
 				label: "Rescan".into(),
 				activate: Box::new(|tray: &mut Self| {
 					tray.monitors = ddc::enumerate();
@@ -158,9 +170,11 @@ pub fn run() -> Result<()> {
 		error: None,
 	};
 
-	let handle = tray
-		.spawn()
-		.map_err(|error| anyhow::anyhow!("Could not start the StatusNotifierItem tray: {error}"))?;
+	let handle = (
+		tray
+		. spawn()
+		. map_err(|error| anyhow::anyhow!("Could not start the StatusNotifierItem tray: {error}"))?
+	);
 
 	// Populate the menu once in the background of the tray service; hosts that
 	// do not send the DBusMenu AboutToShow event still get a usable menu.
