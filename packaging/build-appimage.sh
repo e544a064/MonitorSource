@@ -53,17 +53,18 @@ mkdir -p \
 	"$appdir/usr/share/doc/monitor-source"
 
 install -Dm755 "$binary" "$appdir/usr/bin/monitor-source"
-install -Dm644 "$script_dir/monitor-source.desktop" "$appdir/monitor-source.desktop"
+install -Dm644 "$script_dir/io.github.e544a064.MonitorSource.desktop" \
+	"$appdir/io.github.e544a064.MonitorSource.desktop"
 install -Dm644 "$repo_dir/assets/monitor-source.png" "$appdir/monitor-source.png"
 install -Dm644 "$repo_dir/assets/monitor-source.svg" "$appdir/monitor-source.svg"
-install -Dm644 "$script_dir/monitor-source.desktop" \
-	"$appdir/usr/share/applications/monitor-source.desktop"
+install -Dm644 "$script_dir/io.github.e544a064.MonitorSource.desktop" \
+	"$appdir/usr/share/applications/io.github.e544a064.MonitorSource.desktop"
 install -Dm644 "$repo_dir/assets/monitor-source.png" \
 	"$appdir/usr/share/icons/hicolor/256x256/apps/monitor-source.png"
 install -Dm644 "$repo_dir/assets/monitor-source.svg" \
 	"$appdir/usr/share/icons/hicolor/scalable/apps/monitor-source.svg"
-install -Dm644 "$script_dir/monitor-source.appdata.xml" \
-	"$appdir/usr/share/metainfo/monitor-source.appdata.xml"
+install -Dm644 "$script_dir/io.github.e544a064.MonitorSource.appdata.xml" \
+	"$appdir/usr/share/metainfo/io.github.e544a064.MonitorSource.appdata.xml"
 ln -s monitor-source.png "$appdir/.DirIcon"
 install -Dm644 "$repo_dir/README.md" "$appdir/usr/share/doc/monitor-source/README.md"
 install -Dm644 "$repo_dir/LICENSE" "$appdir/usr/share/doc/monitor-source/LICENSE"

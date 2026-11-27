@@ -15,10 +15,16 @@
       choose the input to display.
     </p>
   </description>
-  <launchable type="desktop-id">monitor-source.desktop</launchable>
+  <launchable type="desktop-id">io.github.e544a064.MonitorSource.desktop</launchable>
   <icon type="stock">monitor-source</icon>
   <url type="homepage">https://github.com/e544a064/MonitorSource</url>
-  <developer_name>Monitor Source contributors</developer_name>
+  <url type="bugtracker">https://github.com/e544a064/MonitorSource/issues</url>
+  <developer id="io.github.e544a064">
+    <name>Monitor Source contributors</name>
+  </developer>
+  <categories>
+    <category>Utility</category>
+  </categories>
   <releases>
     <release version="0.1.0" date="2026-11-27"/>
   </releases>
