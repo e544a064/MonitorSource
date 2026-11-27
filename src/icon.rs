@@ -1,8 +1,5 @@
 //! A tiny monitor icon drawn in code, so the executable needs no assets.
 
-use windows_sys::Win32::Foundation::HINSTANCE;
-use windows_sys::Win32::UI::WindowsAndMessaging::{CreateIcon, DestroyIcon, HICON};
-
 const SIZE: usize = 32;
 
 const BEZEL: [u8; 4] = [28, 32, 39, 255];
@@ -12,23 +9,26 @@ const SCREEN_BOTTOM: [u8; 4] = [104, 202, 255, 255];
 const GLYPH: [u8; 4] = [255, 255, 255, 235];
 const LED: [u8; 4] = [92, 226, 140, 255];
 
-/// Draw a 32x32 monitor icon and turn it into an `HICON`.
-pub unsafe fn create(hinstance: HINSTANCE) -> Option<HICON> {
-	// Build a 32x32 BGRA bitmap plus a 1-bit AND mask.
-	let mut bgra = vec![0u8; SIZE * SIZE * 4];
-	let mut opaque = vec![false; SIZE * SIZE];
+/// A top-down RGBA bitmap.
+pub struct Bitmap {
+	pub width: u32,
+	pub height: u32,
+	pub rgba: Vec<u8>,
+}
+
+/// Draw the tray icon once.
+pub fn bitmap() -> Bitmap {
+	let mut rgba = vec![0u8; SIZE * SIZE * 4];
 
 	let mut put = |x: i32, y: i32, color: [u8; 4]| {
 		if !(0..SIZE as i32).contains(&x) || !(0..SIZE as i32).contains(&y) {
 			return;
 		}
-		let index = y as usize * SIZE + x as usize;
-		opaque[index] = true;
-		let offset = index * 4;
-		bgra[offset] = color[2]; // B
-		bgra[offset + 1] = color[1]; // G
-		bgra[offset + 2] = color[0]; // R
-		bgra[offset + 3] = color[3]; // A
+		let offset = (y as usize * SIZE + x as usize) * 4;
+		rgba[offset] = color[0];
+		rgba[offset + 1] = color[1];
+		rgba[offset + 2] = color[2];
+		rgba[offset + 3] = color[3];
 	};
 
 	// Monitor bezel, with the four corners knocked off for a softer look.
@@ -93,39 +93,69 @@ pub unsafe fn create(hinstance: HINSTANCE) -> Option<HICON> {
 
 	drop(put);
 
-	let mut mask = [0u8; (SIZE / 8) * SIZE];
-	for y in 0..SIZE {
-		for x in 0..SIZE {
-			if opaque[y * SIZE + x] {
-				continue;
-			}
-			mask[y * (SIZE / 8) + x / 8] |= 0x80 >> (x % 8);
-		}
-	}
-
-	let icon = CreateIcon(
-		hinstance,
-		SIZE as i32,
-		SIZE as i32,
-		1,
-		32,
-		mask.as_ptr(),
-		bgra.as_ptr(),
-	);
-	if icon.is_null() {
-		None
-	} else {
-		Some(icon)
-	}
-}
-
-/// Destroy an icon created by [`create`].
-pub unsafe fn destroy(icon: HICON) {
-	if !icon.is_null() {
-		DestroyIcon(icon);
+	Bitmap {
+		width: SIZE as u32,
+		height: SIZE as u32,
+		rgba,
 	}
 }
 
 fn lerp(from: u8, to: u8, amount: f32) -> u8 {
 	(from as f32 + (to as f32 - from as f32) * amount).round() as u8
 }
+
+#[cfg(windows)]
+mod platform {
+	use windows_sys::Win32::Foundation::HINSTANCE;
+	use windows_sys::Win32::UI::WindowsAndMessaging::{CreateIcon, DestroyIcon, HICON};
+
+	use super::{bitmap, SIZE};
+
+	/// Turn the bitmap into a Win32 `HICON`.
+	pub unsafe fn create(hinstance: HINSTANCE) -> Option<HICON> {
+		let bitmap = bitmap();
+		let mut bgra = vec![0u8; SIZE * SIZE * 4];
+		let mut mask = [0u8; (SIZE / 8) * SIZE];
+
+		for y in 0..SIZE {
+			for x in 0..SIZE {
+				let source = (y * SIZE + x) * 4;
+				let alpha = bitmap.rgba[source + 3];
+				if alpha == 0 {
+					mask[y * (SIZE / 8) + x / 8] |= 0x80 >> (x % 8);
+					continue;
+				}
+				let target = (y * SIZE + x) * 4;
+				bgra[target] = bitmap.rgba[source + 2];
+				bgra[target + 1] = bitmap.rgba[source + 1];
+				bgra[target + 2] = bitmap.rgba[source];
+				bgra[target + 3] = alpha;
+			}
+		}
+
+		let icon = CreateIcon(
+			hinstance,
+			bitmap.width as i32,
+			bitmap.height as i32,
+			1,
+			32,
+			mask.as_ptr(),
+			bgra.as_ptr(),
+		);
+		if icon.is_null() {
+			None
+		} else {
+			Some(icon)
+		}
+	}
+
+	/// Destroy an icon created by [`create`].
+	pub unsafe fn destroy(icon: HICON) {
+		if !icon.is_null() {
+			DestroyIcon(icon);
+		}
+	}
+}
+
+#[cfg(windows)]
+pub use platform::{create, destroy};

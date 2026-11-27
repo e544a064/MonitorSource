@@ -13,9 +13,21 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build-windows:
-    name: Build Windows x64
-    runs-on: windows-latest
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            artifact: monitor-source-windows-x64
+            asset: monitor-source-windows-x64.zip
+          - name: Linux x64
+            os: ubuntu-latest
+            artifact: monitor-source-linux-x64
+            asset: monitor-source-linux-x64.tar.gz
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -29,25 +41,73 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked
 
-      - name: Package release
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path package -Force | Out-Null
           Copy-Item "target/release/monitor-source.exe" "package/monitor-source.exe"
           Copy-Item "README.md" "package/README.md"
           Copy-Item "LICENSE" "package/LICENSE"
-          Compress-Archive -Path "package/*" -DestinationPath "monitor-source-windows-x64.zip"
+          Compress-Archive -Path "package/*" -DestinationPath "${{ matrix.asset }}"
 
-      - name: Upload build artifact
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p package
+          cp target/release/monitor-source package/monitor-source
+          cp README.md LICENSE package/
+          tar -czf "${{ matrix.asset }}" -C package monitor-source README.md LICENSE
+
+      - name: Install AppImage tooling
+        if: runner.os == 'Linux'
+        shell: bash
+        run: sudo apt-get update && sudo apt-get install -y file squashfs-tools
+
+      - name: Build AppImage
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool.AppImage" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool.AppImage"
+          APPIMAGETOOL="$RUNNER_TEMP/appimagetool.AppImage" \
+            bash packaging/build-appimage.sh target/release/monitor-source monitor-source-linux-x64.AppImage
+
+      - name: Upload build artifact (Windows)
+        if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: monitor-source-windows-x64
-          path: monitor-source-windows-x64.zip
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.asset }}
           if-no-files-found: error
 
+      - name: Upload build artifact (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            ${{ matrix.asset }}
+            monitor-source-linux-x64.AppImage
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: monitor-source-*
+          path: dist
+          merge-multiple: true
+
       - name: Publish GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: monitor-source-windows-x64.zip
+          files: dist/*
           generate_release_notes: true

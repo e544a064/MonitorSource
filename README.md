@@ -1,8 +1,8 @@
 # Monitor Source
 
-A tiny Windows tray app for switching monitor inputs over DDC/CI (VCP code
-`0x60`, "Input Select"). It is written entirely in Rust and calls the Windows
-display APIs directly; no C/C++ code, helper executable, or service is needed.
+A tiny Windows and Linux tray app for switching monitor inputs over DDC/CI
+(VCP code `0x60`, "Input Select"). It is written entirely in Rust; no C/C++
+code or helper executable is needed.
 
 ## AI use full disclosure
 
@@ -14,10 +14,10 @@ project I had, this is just a fix to a problem that happened to me.
 ## Behaviour
 
 - Starting the app does nothing except put a monitor icon in the notification
-  area. There is no main window and no console window.
+  area. There is no main window, and on Windows there is no console window.
 - Clicking the icon (left or right) enumerates the attached displays and shows
-  a menu. Each DDC/CI-capable monitor is a bold group title, followed by its
-  input sources as menu items. The current input is check-marked.
+  a menu. Each DDC/CI-capable monitor is a group title, followed by its input
+  sources as menu items. The current input is check-marked.
 - Selecting an input sends the DDC/CI `Input Select` command to that monitor.
 - **Rescan** rebuilds the menu, and **Exit** removes the tray icon and quits.
 
@@ -32,17 +32,44 @@ DDC/CI request are left out of the menu.
 
 ## Requirements
 
-- Windows 10 or Windows 11.
+- Windows 10/11, or Linux with the `i2c-dev` kernel module and a
+  StatusNotifierItem-compatible tray.
 - DDC/CI enabled in each monitor's on-screen menu (some monitors ship with it
   disabled).
 - A connection that carries DDC/CI. Most DisplayPort, HDMI and USB-C
   connections do; some KVMs, adapters and docks block it.
+- On Linux, read/write access to the monitor's `/dev/i2c-*` device. Most
+  distributions put these devices in the `i2c` group; add your user to it or
+  install a udev rule, then log out and back in.
+
+On Linux, make sure the i2c-dev module is loaded and your user has access:
+
+```text
+sudo modprobe i2c-dev
+sudo usermod -aG i2c "$USER"
+```
+
+If your distribution does not use an `i2c` group, a udev rule such as the
+following works as well:
+
+```text
+SUBSYSTEM=="i2c-dev", MODE="0660", GROUP="i2c"
+```
 
 ## Build and run
+
+Windows:
 
 ```text
 cargo build --release
 target\release\monitor-source.exe
+```
+
+Linux:
+
+```text
+cargo build --release
+./target/release/monitor-source
 ```
 
 Double-click the executable, or launch it from a shortcut. To quit, click the
@@ -50,6 +77,38 @@ tray icon and choose **Exit**.
 
 To start it automatically with Windows, put a shortcut to
 `monitor-source.exe` in `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`.
+On Linux, create an autostart entry in `~/.config/autostart/` (the exact desktop
+file varies by desktop environment).
+
+## Linux AppImage
+
+Tagged releases also include `monitor-source-linux-x64.AppImage`:
+
+```text
+chmod +x monitor-source-linux-x64.AppImage
+./monitor-source-linux-x64.AppImage
+```
+
+If your distribution does not have FUSE/libfuse2 installed, use:
+
+```text
+./monitor-source-linux-x64.AppImage --appimage-extract-and-run
+```
+
+The AppImage runs outside a sandbox, so it uses the same `/dev/i2c-*`
+permissions as the plain binary. It contains the icon and desktop entry, so
+optional AppImage integration tools can add it to the application menu.
+
+To build one locally, download `appimagetool` from the
+[AppImage releases](https://github.com/AppImage/appimagetool/releases), then:
+
+```text
+APPIMAGETOOL=/path/to/appimagetool.AppImage \
+  bash packaging/build-appimage.sh target/release/monitor-source \
+  monitor-source-linux-x64.AppImage
+```
+
+The release workflow builds the AppImage automatically on Linux.
 
 ## Diagnostics
 
@@ -71,11 +130,15 @@ Monitor 1: MAG342CQRV
 
 ## Implementation notes
 
-- [`windows-sys`](https://crates.io/crates/windows-sys) provides the Win32
-  bindings for the tray icon, popup menu and message loop. The icon is drawn
-  in code, so there are no asset files.
+- On Windows, [`windows-sys`](https://crates.io/crates/windows-sys) provides the
+  Win32 bindings for the tray icon, popup menu and message loop.
+- On Linux, [`ksni`](https://crates.io/crates/ksni) provides a pure-Rust
+  StatusNotifierItem/DBusMenu tray. No GTK, Qt, libappindicator or libudev is
+  required.
 - [`ddc-hi`](https://crates.io/crates/ddc-hi) with its `ddc-winapi` backend
-  enumerates physical monitors and performs the DDC/CI reads and writes.
+  handles Windows monitors; [`ddc-i2c`](https://crates.io/crates/ddc-i2c)
+  talks to Linux `/dev/i2c-*` devices directly.
+- The tray icon is drawn in code, so there are no asset files.
 - Input sources come from the monitor's MCCS capability string. Vendor-specific
   values are shown as `Input 0xNN`; the monitor's own value names are used when
   it provides them.
@@ -88,6 +151,10 @@ Monitor 1: MAG342CQRV
 - Some monitors/docks accept the input-switch write but drop the DDC/CI link
   immediately afterwards. The switch still happens; a reported error can be a
   false alarm in that case.
+- On Linux, access to `/dev/i2c-*` is normally root-only unless the `i2c` group
+  or a udev rule grants your user access. Also, a StatusNotifierItem host is
+  needed: KDE Plasma and Xfce work directly; GNOME needs an AppIndicator
+  extension.
 - Two monitors with the same model are distinguished only by the numbers
   prefixed to their group titles.
 - The app does not prevent multiple instances. If it is launched twice, two

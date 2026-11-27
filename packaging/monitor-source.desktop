@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Monitor Source
+Comment=Switch monitor inputs over DDC/CI
+Exec=monitor-source
+Icon=monitor-source
+Terminal=false
+Categories=Utility;
+Keywords=monitor;display;ddc;ddc-ci;input;source;
+StartupNotify=false

@@ -7,8 +7,12 @@ license = "GPL-3.0-only"
 
 [dependencies]
 anyhow = "1"
-ddc-hi = { version = "0.4.1", default-features = false, features = ["ddc-winapi"] }
+ddc = "0.2"
 mccs = "0.1"
+mccs-caps = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+ddc-hi = { version = "0.4.1", default-features = false, features = ["ddc-winapi"] }
 windows-sys = { version = "0.61", features = [
 	"Win32_Foundation",
 	"Win32_Graphics_Gdi",
@@ -18,8 +22,10 @@ windows-sys = { version = "0.61", features = [
 	"Win32_UI_WindowsAndMessaging",
 ] }
 
-[dev-dependencies]
-mccs-caps = "0.1"
+[target.'cfg(target_os = "linux")'.dependencies]
+ddc-i2c = { version = "0.2.2", default-features = false, features = ["with-linux"] }
+edid = "0.3"
+ksni = { version = "0.3.8", features = ["blocking"] }
 
 [profile.release]
 opt-level = "s"

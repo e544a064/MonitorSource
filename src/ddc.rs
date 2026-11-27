@@ -1,17 +1,31 @@
 //! Monitor discovery and input-source switching over DDC/CI.
 
-use ddc_hi::{Ddc, Display};
+use std::time::Duration;
+
+use ddc::Ddc;
 use mccs::Capabilities;
+
+#[cfg(windows)]
+use ddc_hi::Display;
+#[cfg(target_os = "linux")]
+use std::path::PathBuf;
 
 /// VCP code 0x60: "Input Select".
 pub const INPUT_SOURCE_CODE: u8 = 0x60;
 
 /// A DDC/CI-capable monitor and the inputs it exposes.
 pub struct MonitorEntry {
-	pub display: Display,
+	handle: Handle,
 	pub name: String,
 	pub current: u16,
 	pub sources: Vec<InputSource>,
+}
+
+enum Handle {
+	#[cfg(windows)]
+	WinApi(Display),
+	#[cfg(target_os = "linux")]
+	I2c(PathBuf),
 }
 
 /// One selectable input source.
@@ -24,6 +38,7 @@ pub struct InputSource {
 /// Enumerate every attached display and keep the ones that answer the
 /// Input Select VCP code. Non-DDC/CI displays (and displays with DDC/CI turned
 /// off in their OSD) simply do not show up in the menu.
+#[cfg(windows)]
 pub fn enumerate() -> Vec<MonitorEntry> {
 	let mut monitors = Vec::new();
 
@@ -42,7 +57,7 @@ pub fn enumerate() -> Vec<MonitorEntry> {
 
 		let sources = build_sources(capabilities.as_ref(), current);
 		monitors.push(MonitorEntry {
-			display,
+			handle: Handle::WinApi(display),
 			name,
 			current,
 			sources,
@@ -52,28 +67,150 @@ pub fn enumerate() -> Vec<MonitorEntry> {
 	monitors
 }
 
+/// Linux counterpart of [`enumerate`]. It probes the i2c-dev buses directly so
+/// no libudev or GTK dependency is required at build time.
+#[cfg(target_os = "linux")]
+pub fn enumerate() -> Vec<MonitorEntry> {
+	let mut monitors = Vec::new();
+
+	for path in i2c_device_paths() {
+		let Ok(mut ddc) = ddc_i2c::from_i2c_device(&path) else {
+			continue;
+		};
+		let Some(current) = read_current_input_i2c(&mut ddc) else {
+			continue;
+		};
+
+		let capabilities = ddc
+			.capabilities_string()
+			.ok()
+			.and_then(|bytes| {
+				let text = String::from_utf8_lossy(&bytes);
+				mccs_caps::parse_capabilities(text.trim_matches('\0').trim()).ok()
+			});
+
+		let name = capabilities
+			.as_ref()
+			.and_then(|capabilities| capabilities.model.clone())
+			.or_else(|| read_edid_model(&mut ddc))
+			.unwrap_or_else(|| {
+				path.file_name()
+					.map(|name| name.to_string_lossy().into_owned())
+					.unwrap_or_else(|| "Monitor".to_string())
+			});
+
+		let sources = build_sources(capabilities.as_ref(), current);
+		monitors.push(MonitorEntry {
+			handle: Handle::I2c(path),
+			name,
+			current,
+			sources,
+		});
+	}
+
+	monitors
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+compile_error!("Monitor Source currently supports Windows and Linux only.");
+
 /// Send the Input Select command to a monitor.
 pub fn switch_input(monitor: &mut MonitorEntry, value: u16) -> anyhow::Result<()> {
-	monitor
-	. display
-	. handle
-	. set_vcp_feature(INPUT_SOURCE_CODE, value)
+	match &mut monitor.handle {
+		#[cfg(windows)]
+		Handle::WinApi(display) => display
+			.handle
+			.set_vcp_feature(INPUT_SOURCE_CODE, value),
+		#[cfg(target_os = "linux")]
+		Handle::I2c(path) => {
+			let mut ddc = ddc_i2c::from_i2c_device(path)?;
+			ddc.set_vcp_feature(INPUT_SOURCE_CODE, value)?;
+			Ok(())
+		}
+	}
 }
 
 /// Some monitors need a moment before they answer; retry a couple of times.
+#[cfg(windows)]
 fn read_current_input(display: &mut Display) -> Option<u16> {
 	for attempt in 0..3 {
 		match display.handle.get_vcp_feature(INPUT_SOURCE_CODE) {
 			Ok(value) => return Some(value.value()),
 			Err(_) if attempt < 2 => {
-				// ddc-winapi's `DdcHost::sleep` is a no-op, so give the
-				// monitor a real moment before retrying.
-				std::thread::sleep(std::time::Duration::from_millis(50));
+				std::thread::sleep(Duration::from_millis(50));
 			}
 			Err(_) => return None,
 		}
 	}
 	None
+}
+
+#[cfg(target_os = "linux")]
+fn read_current_input_i2c(ddc: &mut ddc_i2c::I2cDeviceDdc) -> Option<u16> {
+	for attempt in 0..3 {
+		match ddc.get_vcp_feature(INPUT_SOURCE_CODE) {
+			Ok(value) => return Some(value.value()),
+			Err(_) if attempt < 2 => {
+				std::thread::sleep(Duration::from_millis(50));
+			}
+			Err(_) => return None,
+		}
+	}
+	None
+}
+
+#[cfg(target_os = "linux")]
+fn read_edid_model(ddc: &mut ddc_i2c::I2cDeviceDdc) -> Option<String> {
+	use ddc::Edid;
+
+	let mut data = vec![0u8; 0x80];
+	ddc.read_edid(0, &mut data).ok()?;
+	let parsed = edid::parse(&data).to_result().ok()?;
+
+	parsed
+		.descriptors
+		.into_iter()
+		.find_map(|descriptor| match descriptor {
+			edid::Descriptor::ProductName(name) => Some(name),
+			_ => None,
+		})
+}
+
+/// Find likely DDC/CI i2c buses. This mirrors the filtering ddcutil/ddc-i2c
+/// apply to avoid probing unrelated SMBus adapters.
+#[cfg(target_os = "linux")]
+fn i2c_device_paths() -> Vec<PathBuf> {
+	let mut paths = Vec::new();
+	let Ok(entries) = std::fs::read_dir("/dev") else {
+		return paths;
+	};
+
+	for entry in entries.flatten() {
+		let file_name = entry.file_name();
+		let file_name = file_name.to_string_lossy();
+		let Some(number) = file_name.strip_prefix("i2c-") else {
+			continue;
+		};
+		if number.parse::<u32>().is_err() {
+			continue;
+		}
+
+		let sysfs_name = format!("/sys/class/i2c-dev/{file_name}/name");
+		if let Ok(adapter_name) = std::fs::read_to_string(sysfs_name) {
+			let adapter_name = adapter_name.trim();
+			if ["SMBus", "soc:i2cdsi", "smu", "mac-io", "u4"]
+				.iter()
+				.any(|prefix| adapter_name.starts_with(prefix))
+			{
+				continue;
+			}
+		}
+
+		paths.push(entry.path());
+	}
+
+	paths.sort();
+	paths
 }
 
 /// Prefer the monitor's own capability string, which lists exactly the inputs
@@ -119,12 +256,12 @@ fn build_sources(capabilities: Option<&Capabilities>, current: u16) -> Vec<Input
 fn fallback_sources() -> Vec<InputSource> {
 	// The inputs found on the overwhelming majority of DDC/CI monitors.
 	[0x01, 0x03, 0x0f, 0x10, 0x11, 0x12, 0x19, 0x1b]
-	. into_iter()
-	. map(|value| InputSource {
-		value,
-		label: input_source_name(value),
-	})
-	. collect()
+		.into_iter()
+		.map(|value| InputSource {
+			value,
+			label: input_source_name(value),
+		})
+		.collect()
 }
 
 /// Human-readable names for the standard MCCS 2.x Input Select values.
@@ -187,12 +324,10 @@ mod tests {
 		let values: Vec<u16> = sources.iter().map(|source| source.value).collect();
 		assert_eq!(values, vec![0x0f, 0x10, 0x11, 0x12]);
 
-		let hdmi = (
-			sources
-			. iter()
-			. find(|source| source.value == 0x11)
-			. expect("HDMI 1 should be listed")
-		);
+		let hdmi = sources
+			.iter()
+			.find(|source| source.value == 0x11)
+			.expect("HDMI 1 should be listed");
 		assert_eq!(hdmi.label, "HDMI 1");
 	}
 }

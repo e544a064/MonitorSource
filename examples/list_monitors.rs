@@ -11,6 +11,10 @@ fn main() {
     let monitors = monitor_source::ddc::enumerate();
     if monitors.is_empty() {
         println!("No DDC/CI monitors found.");
+        #[cfg(target_os = "linux")]
+        println!(
+            "On Linux, check that i2c-dev is loaded and that your user can access /dev/i2c-*."
+        );
         return;
     }
 

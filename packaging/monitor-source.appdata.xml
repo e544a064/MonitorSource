@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.e544a064.MonitorSource</id>
+  <name>Monitor Source</name>
+  <summary>Switch monitor inputs over DDC/CI</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <description>
+    <p>
+      Monitor Source is a small tray utility for switching DDC/CI-capable
+      monitors between their input sources.
+    </p>
+    <p>
+      Click the tray icon to list the attached monitors and their inputs, then
+      choose the input to display.
+    </p>
+  </description>
+  <launchable type="desktop-id">monitor-source.desktop</launchable>
+  <icon type="stock">monitor-source</icon>
+  <url type="homepage">https://github.com/e544a064/MonitorSource</url>
+  <developer_name>Monitor Source contributors</developer_name>
+  <releases>
+    <release version="0.1.0" date="2026-11-27"/>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>
