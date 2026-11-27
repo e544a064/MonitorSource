@@ -11,6 +11,11 @@ inputs on my monitor and THE BUTTON BROKE!!! So yeah, I fired up my favourite
 agent and told it to get me a solution working real quick. This is not a
 project I had, this is just a fix to a problem that happened to me.
 
+Then, once I started, I tought I might as well do it entirely. So this program
+is not just a dropdown to select input sources (how the "project" started), it
+can now be automated depending on the presence of a USB device, so you can have
+the effect of an expensive KVM switch with a cheap USB-only switch.
+
 ## Behaviour
 
 - Starting the app does nothing except put a monitor icon in the notification
