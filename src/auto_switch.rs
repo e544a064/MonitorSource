@@ -260,7 +260,7 @@ fn matching_device_ids(config: Option<&AutoSwitchConfig>) -> HashSet<nusb::Devic
 }
 
 fn switch_monitors(config: &AutoSwitchConfig) {
-	let mut monitors = ddc::enumerate();
+	let mut monitors = ddc::enumerate_for_auto_switch();
 
 	for target in &config.monitors {
 		let Some(index) = find_monitor(&monitors, target) else {
@@ -270,6 +270,14 @@ fn switch_monitors(config: &AutoSwitchConfig) {
 			));
 			continue;
 		};
+
+		if !should_switch(monitors[index].current, target.input_source) {
+			log(&format!(
+				"\"{}\" is already on {} (0x{:02X}); not switching",
+				target.name, target.input_name, target.input_source
+			));
+			continue;
+		}
 
 		match ddc::switch_input(&mut monitors[index], target.input_source) {
 			Ok(()) => log(&format!(
@@ -306,6 +314,10 @@ fn find_monitor(monitors: &[ddc::MonitorEntry], target: &MonitorTarget) -> Optio
 	. get(target.index)
 	. filter(|monitor| monitor.name == target.name)
 	. map(|_| target.index)
+}
+
+fn should_switch(current: u16, target: u16) -> bool {
+	current == 0 || current != target
 }
 
 fn log(message: &str) {
@@ -379,5 +391,12 @@ mod tests {
 			..same
 		};
 		assert!(!config.same_device(&different_serial));
+	}
+
+	#[test]
+	fn skips_only_when_input_is_known_and_equal() {
+		assert!(!should_switch(0x11, 0x11));
+		assert!(should_switch(0x12, 0x11));
+		assert!(should_switch(0, 0x11));
 	}
 }
